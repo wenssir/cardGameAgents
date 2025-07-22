@@ -1,0 +1,6 @@
+services:
+  myfirstagent:
+    image: myfirstagent
+    build:
+      context: .
+      dockerfile: ./Dockerfile
