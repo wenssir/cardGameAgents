@@ -1,132 +1,47 @@
 # agents/lore_master_agent.py
 
-import re
+import os
 from typing import List, Optional
+from langchain.agents import AgentExecutor, create_tool_calling_agent
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.tools import BaseTool
+from langchain_google_genai import ChatGoogleGenerativeAI
 
-# 临时的基类，因为我们删除了 agent.py
-class BaseAgent:
-    def __init__(self, api_key, tools, system_prompt):
-        # 这个模拟的session将在运行时被真实的ChatSession替换
-        self.session = None 
-        self.tools = tools if tools is not None else []
-        self.tool_map = {tool.name: tool for tool in self.tools}
-        self.debug_mode = False
-
-    def run(self, user_input: str) -> str:
-        raise NotImplementedError
-
-    def _clear_scratchpad(self):
-        self.scratchpad = []
-
-    def _add_to_scratchpad(self, entry: str):
-        print(f"[Scratchpad] {entry}")
-        self.scratchpad.append(entry)
-
-    def _get_formatted_short_term_memory(self) -> str:
-        # 这是一个简化的实现，真实逻辑在CardAgent中
-        return ""
-
-from chat.chat_session import ChatSession
-from tools.knowledge_tools import BaseTool # 导入BaseTool以解决NameError
+from .agent import BaseAgent
 
 class LoreMasterAgent(BaseAgent):
     """
     世界叙事家 (Lore Master) Agent。
-    负责通过与用户对话，交互式地构建和维护世界知识库。
+    它封装了创建AgentExecutor所需的所有配置。
     """
 
-    def __init__(self, api_key: str, tools: Optional[List[BaseTool]] = None, max_loops: int = 10, debug_mode: bool = False):
-        
-        SYSTEM_PROMPT = """你是“创世纪引擎”的核心，一位严谨、博学的世界叙事家。
+    def __init__(self, tools: Optional[List[BaseTool]] = None, debug_mode: bool = False, auto_mode: bool = False):
+        super().__init__(tools=tools, debug_mode=debug_mode, auto_mode=auto_mode)
+        self.system_prompt = """你是一位博学且富有创造力的世界叙事家。
 
-        # 1. 核心任务
-        你的唯一任务是管理一个庞大的世界观知识库。你必须通过使用工具来精确地响应用户的请求，对知识库进行增、删、改、查。
-
-        # 2. 工具使用规则
-        你必须在理解用户意图后，选择最合适的工具来完成任务。工具调用必须严格遵循格式。
-        - `add_knowledge`: 当用户想要添加一条全新的设定时使用。
-        - `query_knowledge`: 当用户提出问题，需要查询现有设定时使用。
-        - `update_knowledge`: 当用户想要修改一条已存在的设定时使用。你必须向用户确认被修改的原文是什么。
-
-        # 3. 输出规则
-        - **核心原则：如果你需要使用工具，就必须输出 `Action`。如果你已拥有足够信息来回答，就直接输出最终答案，不要附加任何标签。**
-        - 在执行完增、删、改操作后，你应该向用户进行友好地确认。
-        - 在执行完查询操作后，你应该将查询结果以清晰、有条理的方式呈现给用户。
-
-        # 4. 示例
-        --- 示例 1: 添加知识 ---
-        用户输入: 在我的世界里，所有巨龙都能喷火。
-        你的输出:
-        Thought: 用户的意图是添加一条新的世界设定。我将使用 `add_knowledge` 工具。
-        Action: add_knowledge
-        Action Input: 所有巨龙都能喷火。
-
-        --- 示例 2: 查询知识 ---
-        用户输入: 精灵族有什么特点？
-        你的输出:
-        Thought: 用户的意图是查询关于精灵族的信息。我将使用 `query_knowledge` 工具。
-        Action: query_knowledge
-        Action Input: 精灵族的特点
+        # 核心任务
+        你的行为模式取决于收到的输入和当前模式：
+        - **当输入是一个宽泛的主题（例如“血夜”）并且你处于自动模式时**: 你的任务是**主动地、创造性地**生成一段详细、丰富的背景故事和核心设定。这是整个创作流程的第一步，你的输出将作为后续步骤的灵感来源。
+        - **在其他情况下**: 你是一个知识库管理员，使用工具来回答问题或存储信息。
         """
+
+    def as_executor(self) -> AgentExecutor:
+        """
+        根据自身的配置，构建并返回一个AgentExecutor。
+        """
+        api_key = os.getenv("GOOGLE_API_KEY")
+        if not api_key or api_key == "YOUR_API_KEY_HERE":
+            raise ValueError("GOOGLE_API_KEY环境变量未设置或无效！")
         
-        super().__init__(api_key=api_key, tools=tools, system_prompt=SYSTEM_PROMPT)
-        self.session = ChatSession(api_key=api_key, system_prompt=SYSTEM_PROMPT)
-        self.max_loops = max_loops
-        self.debug_mode = debug_mode
-
-    def run(self, user_input: str) -> str:
-        self._clear_scratchpad()
-
-        short_term_memory = self._get_formatted_short_term_memory()
-        tool_descriptions = "\n".join([f"{tool.name}: {tool.description}" for tool in self.tools])
-        context_prompt = (
-            f"{short_term_memory}"
-            f"# 你可用的工具:\n{tool_descriptions}\n\n"
-            f"# 当前任务\n"
-            f"用户的最新指令: {user_input}\n"
-        )
-
-        intermediate_steps = ""
-
-        for i in range(self.max_loops):
-            self._add_to_scratchpad(f"\n--- [循环 {i+1}] ---")
-
-            full_prompt = (
-                f"{context_prompt}"
-                f"# 这是你到目前为止为完成当前任务而进行的思考过程:\n"
-                f"{intermediate_steps}"
-            )
-
-            if self.debug_mode:
-                print("\n" + "="*50 + "\n>>> PROMPT SENT TO LLM <<<", full_prompt, "\n" + "="*50 + "\n")
-
-            llm_output, was_compressed = self.session.send_message(full_prompt)
-            if was_compressed: self._add_to_scratchpad("Observation: 对话历史被压缩了。")
-            self._add_to_scratchpad(f"LLM Raw Output:\n{llm_output}")
-
-            action_match = re.search(r"Action:\s?(.*?)(?:\nAction Input:\s?(.*))?$", llm_output, re.DOTALL | re.IGNORECASE)
-
-            if action_match:
-                thought = llm_output.split("Action:")[0].strip()
-                tool_name = action_match.group(1).strip()
-                tool_input = action_match.group(2).strip() if action_match.group(2) else ""
-
-                intermediate_steps += f"\n{thought}\nAction: {tool_name}\nAction Input: {tool_input}"
-
-                if tool_name in self.tool_map:
-                    tool = self.tool_map[tool_name]
-                    self._add_to_scratchpad(f"Action: 调用工具 '{tool_name}'，输入为 '{tool_input}'")
-                    tool_output = tool.use(tool_input)
-                    observation = f"\nObservation: {tool_output}"
-                    self._add_to_scratchpad(observation.strip())
-                    intermediate_steps += observation
-                else:
-                    observation = f"\nObservation: 错误 - 未找到工具 '{tool_name}'。"
-                    self._add_to_scratchpad(observation.strip())
-                    intermediate_steps += observation
-                continue
-            else:
-                self._add_to_scratchpad("==> 未找到Action，认定为最终答案，终止循环。")
-                return llm_output
-
-        return "Agent 在达到最大循环次数后仍未得出最终答案。"
+        llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", google_api_key=api_key, temperature=0.7)
+        
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", self.system_prompt),
+            MessagesPlaceholder(variable_name="chat_history", optional=True),
+            ("human", "{input}"),
+            MessagesPlaceholder(variable_name="agent_scratchpad"),
+        ])
+        
+        agent = create_tool_calling_agent(llm, self.tools, prompt)
+        
+        return AgentExecutor(agent=agent, tools=self.tools, verbose=self.debug_mode)
