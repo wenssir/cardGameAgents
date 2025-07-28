@@ -8,7 +8,7 @@ from langchain_core.tools import BaseTool
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from .agent import BaseAgent
-from schemas import Plan
+from ..schemas import Plan
 
 class ChiefPlannerAgent(BaseAgent):
     """

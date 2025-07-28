@@ -10,10 +10,10 @@ from pydantic import ValidationError
 # 将项目根目录添加到Python路径中
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from graph import app
+from .graph import app
 from schemas import CardManifest
 from langchain_core.messages import HumanMessage, AIMessage
-from callbacks import TokenUsageCallbackHandler
+from .callbacks import TokenUsageCallbackHandler
 
 def print_manifest(manifest: CardManifest):
     """格式化并打印卡牌清单。"""

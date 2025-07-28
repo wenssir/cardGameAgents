@@ -4,8 +4,8 @@ from .card_agent import CardAgent
 from .lore_master_agent import LoreMasterAgent
 from .card_planner_agent import CardPlannerAgent
 from .chief_planner_agent import ChiefPlannerAgent
-from tools.memory_tools import remember_tool, recall_tool
-from tools.knowledge_tools import query_knowledge, add_knowledge, update_knowledge
+from ..tools.memory_tools import remember_tool, recall_tool
+from ..tools.knowledge_tools import query_knowledge, add_knowledge, update_knowledge
 
 def create_card_agent(debug_mode: bool = False, auto_mode: bool = False) -> CardAgent:
     """实例化并返回一个CardAgent。"""

@@ -10,13 +10,13 @@ from functools import partial
 from pydantic import ValidationError
 
 # Import the agent factories
-from agents.factory import (
+from .agents.factory import (
     create_card_agent,
     create_lore_master_agent,
     create_card_planner_agent,
     create_chief_planner_agent
 )
-from schemas import Plan, CardManifest
+from .schemas import Plan, CardManifest
 
 class AppState(TypedDict):
     """图的全局状态，现在支持多步规划和自动模式。"""

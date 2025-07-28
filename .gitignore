@@ -13,6 +13,13 @@
 /.chroma/
 # 忽略测试用的ChromaDB数据库
 /tests/.test_chroma/
+/tests/.chroma/
+
+# ----------------------------------
+#  应用生成的文件 (App Generated Files)
+# ----------------------------------
+# 忽略记忆文件
+memory.txt
 
 # ----------------------------------
 #  Python 缓存与依赖 (Cache & Dependencies)
